@@ -6,6 +6,12 @@ const TOKEN_STORAGE_KEY = "edupulse_jwt_token";
 const USER_STORAGE_KEY = "edupulse_user";
 
 const ApiClient = {
+  resolveUrl(path) {
+    if (/^https?:\/\//i.test(path)) return path;
+    const base = (window.APP_CONFIG?.API_BASE_URL || "").replace(/\/+$/, "");
+    return `${base}${path}`;
+  },
+
   getToken() {
     return localStorage.getItem(TOKEN_STORAGE_KEY);
   },
@@ -42,14 +48,15 @@ const ApiClient = {
     }
 
     let response;
+    const url = this.resolveUrl(path);
     try {
-      response = await fetch(path, {
+      response = await fetch(url, {
         ...options,
         headers,
       });
     } catch {
       throw new Error(
-        "Unable to reach the backend API server. Verify FastAPI is running on port 8000 and refresh the page."
+        `Unable to reach the backend API (${url}). Verify the backend server is running and reachable.`
       );
     }
 

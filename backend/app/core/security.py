@@ -39,6 +39,11 @@ def create_access_token(
     expires_delta: Optional[timedelta] = None,
 ) -> str:
     """Create a signed JWT access token."""
+    if settings.secret_key_missing_in_prod or not settings.SECRET_KEY:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Authentication unavailable: SECRET_KEY environment variable is not configured.",
+        )
     now = datetime.now(timezone.utc)
     expire = now + (
         expires_delta
@@ -56,6 +61,11 @@ def create_access_token(
 
 def decode_access_token(token: str) -> dict:
     """Decode and validate a JWT access token."""
+    if settings.secret_key_missing_in_prod or not settings.SECRET_KEY:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Authentication unavailable: SECRET_KEY environment variable is not configured.",
+        )
     try:
         return jwt.decode(
             token,

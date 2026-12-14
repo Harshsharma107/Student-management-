@@ -1,6 +1,7 @@
 """Application configuration loaded from environment variables."""
 
 from functools import lru_cache
+import os
 import secrets
 from typing import List, Optional
 from pydantic import field_validator, model_validator
@@ -30,8 +31,8 @@ class Settings(BaseSettings):
     JWT_ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 480
 
-    # Database
-    DATABASE_URL: str = "sqlite:///./sms_local.db"
+    # Database (env var overrides; serverless Vercel requires external PostgreSQL)
+    DATABASE_URL: Optional[str] = None
     DB_POOL_SIZE: int = 10
     DB_MAX_OVERFLOW: int = 20
 
@@ -50,24 +51,57 @@ class Settings(BaseSettings):
     # SRE Chaos / Readiness Simulation Flag
     SIMULATE_DB_FAILURE: bool = False
 
+    # Runtime flags computed during validation
+    is_vercel: bool = False
+    is_database_configured: bool = True
+    secret_key_missing_in_prod: bool = False
+
     @model_validator(mode="after")
-    def validate_security_settings(self):
-        """Require explicit SECRET_KEY in production; generate ephemeral key in dev."""
+    def validate_runtime_settings(self):
+        """Normalize DATABASE_URL, detect serverless runtime, and validate secrets safely."""
+        self.is_vercel = bool(os.getenv("VERCEL") or os.getenv("VERCEL_ENV"))
+
+        # Normalize PostgreSQL scheme for SQLAlchemy + psycopg v3
+        if self.DATABASE_URL:
+            url = self.DATABASE_URL.strip()
+            if url.startswith("postgres://"):
+                url = "postgresql+psycopg://" + url[len("postgres://") :]
+            elif url.startswith("postgresql://"):
+                url = "postgresql+psycopg://" + url[len("postgresql://") :]
+            self.DATABASE_URL = url
+            self.is_database_configured = True
+        else:
+            if self.is_vercel:
+                # Never attempt to write SQLite on Vercel's read-only /var/task filesystem
+                self.DATABASE_URL = None
+                self.is_database_configured = False
+            else:
+                self.DATABASE_URL = "sqlite:///./sms_local.db"
+                self.is_database_configured = True
+
+        # Security check: never invent a weak production secret or crash /health at import
         if not self.SECRET_KEY:
-            if self.APP_ENV.lower() == "production":
-                raise ValueError("SECRET_KEY environment variable must be set in production.")
-            self.SECRET_KEY = secrets.token_urlsafe(32)
+            if self.APP_ENV.lower() == "production" or self.is_vercel:
+                self.secret_key_missing_in_prod = True
+            else:
+                self.SECRET_KEY = secrets.token_urlsafe(32)
         return self
 
     @property
     def cors_origins(self) -> List[str]:
-        """Parse comma-separated CORS origins into a list."""
-        return [o.strip() for o in self.ALLOWED_ORIGINS.split(",") if o.strip()]
+        """Parse comma-separated CORS origins and include Vercel deployment host if present."""
+        origins = [o.strip() for o in self.ALLOWED_ORIGINS.split(",") if o.strip()]
+        vercel_url = os.getenv("VERCEL_URL")
+        if vercel_url:
+            https_origin = f"https://{vercel_url.strip()}"
+            if https_origin not in origins:
+                origins.append(https_origin)
+        return origins
 
     @property
     def is_sqlite(self) -> bool:
         """Return True when running against SQLite (local dev/tests)."""
-        return self.DATABASE_URL.startswith("sqlite")
+        return bool(self.DATABASE_URL and self.DATABASE_URL.startswith("sqlite"))
 
     @field_validator("LOG_LEVEL")
     @classmethod

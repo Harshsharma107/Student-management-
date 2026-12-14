@@ -4,7 +4,7 @@ import logging
 from fastapi import FastAPI, HTTPException, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from sqlalchemy.exc import IntegrityError, SQLAlchemyError
+from sqlalchemy.exc import IntegrityError, OperationalError, SQLAlchemyError
 
 from app.core.logging import request_id_ctx
 
@@ -90,6 +90,17 @@ def register_exception_handlers(app: FastAPI) -> None:
             content=_error_body(
                 "DATABASE_CONFLICT",
                 "Operation violates a uniqueness or foreign-key constraint.",
+            ),
+        )
+
+    @app.exception_handler(OperationalError)
+    async def operational_exception_handler(_request: Request, exc: OperationalError):
+        logger.error("Database connection/operational error: %s", exc)
+        return JSONResponse(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            content=_error_body(
+                "DATABASE_UNAVAILABLE",
+                "Database service is currently unavailable. Please verify database connectivity.",
             ),
         )
 

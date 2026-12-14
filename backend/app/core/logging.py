@@ -43,9 +43,7 @@ def setup_logging(level: str = "INFO", log_format: str = "json") -> None:
         handler.setFormatter(JsonFormatter())
     else:
         handler.setFormatter(
-            logging.Formatter(
-                "%(asctime)s | %(levelname)-8s | [%(name)s] [req=%(message)s"
-            )
+            logging.Formatter("%(asctime)s | %(levelname)-8s | [%(name)s] %(message)s")
         )
     root.addHandler(handler)
 

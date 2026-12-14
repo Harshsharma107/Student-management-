@@ -7,6 +7,10 @@ const state = {
   courses: [],
   teachers: [],
   allStudents: [],
+  studentsById: {},
+  coursesById: {},
+  teachersById: {},
+  marksById: {},
   studentPage: 1,
   currentSection: "dashboard",
   activeProfileStudentId: null,
@@ -271,6 +275,9 @@ async function loadStudents() {
     if (!res.items.length) {
       tbody.innerHTML = `<tr><td colspan="7" class="text-center text-muted py-4">No matching students found.</td></tr>`;
     } else {
+      res.items.forEach((s) => {
+        state.studentsById[s.id] = s;
+      });
       tbody.innerHTML = res.items
         .map(
           (s) => `
@@ -293,7 +300,7 @@ async function loadStudents() {
               <div class="btn-group btn-group-sm">
                 <button class="btn btn-outline-secondary" title="View Profile" onclick="viewStudentProfile(${s.id})"><i class="bi bi-eye"></i></button>
                 <button class="btn btn-outline-primary" title="Edit" onclick="openEditStudent(${s.id})"><i class="bi bi-pencil"></i></button>
-                ${isAdmin ? `<button class="btn btn-outline-danger" title="Delete" onclick="deleteStudent(${s.id}, '${escapeHtml(s.full_name)}')"><i class="bi bi-trash"></i></button>` : ""}
+                ${isAdmin ? `<button class="btn btn-outline-danger" title="Delete" onclick="deleteStudent(${s.id})"><i class="bi bi-trash"></i></button>` : ""}
               </div>
             </td>
           </tr>`
@@ -383,8 +390,10 @@ window.openEditStudent = async function (id) {
   }
 };
 
-window.deleteStudent = async function (id, name) {
-  if (!confirm(`Delete student "${name}"? This also removes their attendance and marks.`)) return;
+window.deleteStudent = async function (id) {
+  const stu = state.studentsById[id];
+  const label = stu ? stu.full_name : `#${id}`;
+  if (!confirm(`Delete student "${label}"? This also removes their attendance and marks.`)) return;
   try {
     const res = await ApiClient.delete(`/api/v1/students/${id}`);
     showToast(res.message);
@@ -412,6 +421,9 @@ async function loadCourses() {
       tbody.innerHTML = `<tr><td colspan="7" class="text-center text-muted py-4">No courses found.</td></tr>`;
       return;
     }
+    res.items.forEach((c) => {
+      state.coursesById[c.id] = c;
+    });
     tbody.innerHTML = res.items
       .map(
         (c) => `
@@ -428,7 +440,7 @@ async function loadCourses() {
           <td class="text-end">
             <div class="btn-group btn-group-sm">
               <button class="btn btn-outline-primary" onclick="openEditCourse(${c.id})"><i class="bi bi-pencil"></i></button>
-              ${isAdmin ? `<button class="btn btn-outline-danger" onclick="deleteCourse(${c.id}, '${escapeHtml(c.name)}')"><i class="bi bi-trash"></i></button>` : ""}
+              ${isAdmin ? `<button class="btn btn-outline-danger" onclick="deleteCourse(${c.id})"><i class="bi bi-trash"></i></button>` : ""}
             </div>
           </td>
         </tr>`
@@ -456,8 +468,10 @@ window.openEditCourse = async function (id) {
   }
 };
 
-window.deleteCourse = async function (id, name) {
-  if (!confirm(`Delete course "${name}"?`)) return;
+window.deleteCourse = async function (id) {
+  const c = state.coursesById[id];
+  const label = c ? c.name : `#${id}`;
+  if (!confirm(`Delete course "${label}"?`)) return;
   try {
     const res = await ApiClient.delete(`/api/v1/courses/${id}`);
     showToast(res.message);
@@ -481,6 +495,9 @@ async function loadTeachers() {
       tbody.innerHTML = `<tr><td colspan="7" class="text-center text-muted py-4">No teachers found.</td></tr>`;
       return;
     }
+    res.items.forEach((t) => {
+      state.teachersById[t.id] = t;
+    });
     tbody.innerHTML = res.items
       .map(
         (t) => `
@@ -497,7 +514,7 @@ async function loadTeachers() {
           <td class="text-end">
             <div class="btn-group btn-group-sm">
               <button class="btn btn-outline-primary" onclick="openEditTeacher(${t.id})"><i class="bi bi-pencil"></i></button>
-              ${isAdmin ? `<button class="btn btn-outline-danger" onclick="deleteTeacher(${t.id}, '${escapeHtml(t.full_name)}')"><i class="bi bi-trash"></i></button>` : ""}
+              ${isAdmin ? `<button class="btn btn-outline-danger" onclick="deleteTeacher(${t.id})"><i class="bi bi-trash"></i></button>` : ""}
             </div>
           </td>
         </tr>`
@@ -523,8 +540,10 @@ window.openEditTeacher = function (id) {
   getModal("teacherModal").show();
 };
 
-window.deleteTeacher = async function (id, name) {
-  if (!confirm(`Delete teacher "${name}"?`)) return;
+window.deleteTeacher = async function (id) {
+  const t = state.teachersById[id];
+  const label = t ? t.full_name : `#${id}`;
+  if (!confirm(`Delete teacher "${label}"?`)) return;
   try {
     const res = await ApiClient.delete(`/api/v1/teachers/${id}`);
     showToast(res.message);
@@ -663,6 +682,9 @@ async function loadMarks() {
       tbody.innerHTML = `<tr><td colspan="8" class="text-center text-muted py-4">No marks recorded yet.</td></tr>`;
       return;
     }
+    res.items.forEach((m) => {
+      state.marksById[m.id] = m;
+    });
     tbody.innerHTML = res.items
       .map(
         (m) => `
@@ -676,7 +698,7 @@ async function loadMarks() {
           <td><span class="badge bg-light text-dark border fw-bold">${escapeHtml(m.grade)}</span></td>
           <td class="text-end">
             <div class="btn-group btn-group-sm">
-              <button class="btn btn-outline-primary" onclick='openEditMark(${JSON.stringify(m)})'><i class="bi bi-pencil"></i></button>
+              <button class="btn btn-outline-primary" onclick="openEditMark(${m.id})"><i class="bi bi-pencil"></i></button>
               ${isAdmin ? `<button class="btn btn-outline-danger" onclick="deleteMark(${m.id})"><i class="bi bi-trash"></i></button>` : ""}
             </div>
           </td>
@@ -688,7 +710,9 @@ async function loadMarks() {
   }
 }
 
-window.openEditMark = function (m) {
+window.openEditMark = function (id) {
+  const m = state.marksById[id];
+  if (!m) return;
   document.getElementById("markModalTitle").textContent = "Update Marks";
   document.getElementById("markPk").value = m.id;
   document.getElementById("markStudentId").value = m.student_id;
@@ -807,7 +831,7 @@ async function generateStudentReport(studentId) {
 
 async function checkHealthStatus() {
   try {
-    const ready = await fetch("/ready");
+    const ready = await fetch(ApiClient.resolveUrl("/ready"));
     const ok = ready.ok;
     const dot = document.getElementById("sidebarHealthDot");
     const txt = document.getElementById("sidebarHealthText");
@@ -821,7 +845,10 @@ async function checkHealthStatus() {
 
 async function loadSreDiagnostics() {
   try {
-    const [hRes, rRes] = await Promise.all([fetch("/health"), fetch("/ready")]);
+    const [hRes, rRes] = await Promise.all([
+      fetch(ApiClient.resolveUrl("/health")),
+      fetch(ApiClient.resolveUrl("/ready")),
+    ]);
     document.getElementById("sreHealthJson").textContent = JSON.stringify(await hRes.json(), null, 2);
     document.getElementById("sreReadyJson").textContent = JSON.stringify(await rRes.json(), null, 2);
   } catch (err) {

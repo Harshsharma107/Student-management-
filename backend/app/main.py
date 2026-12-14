@@ -1,33 +1,31 @@
 """FastAPI application entrypoint with observability, SRE probes, and static UI."""
 
-import sys
 from pathlib import Path
+import sys
 
-# Add backend directory to Python import path
+# Ensure backend/ is on sys.path when invoked from repo root (e.g. Vercel backend.app.main:app)
 BACKEND_DIR = Path(__file__).resolve().parent.parent
-
 if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
-from contextlib import asynccontextmanager
-from datetime import datetime, timezone
-import logging
-from pathlib import Path
-import time
-import uuid
+from contextlib import asynccontextmanager  # noqa: E402
+from datetime import datetime, timezone  # noqa: E402
+import logging  # noqa: E402
+import time  # noqa: E402
+import uuid  # noqa: E402
 
-from fastapi import FastAPI, Request, Response, status
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse
-from fastapi.staticfiles import StaticFiles
-from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
-from sqlalchemy import func
+from fastapi import FastAPI, Request, Response, status  # noqa: E402
+from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
+from fastapi.responses import FileResponse, JSONResponse  # noqa: E402
+from fastapi.staticfiles import StaticFiles  # noqa: E402
+from prometheus_client import CONTENT_TYPE_LATEST, generate_latest  # noqa: E402
+from sqlalchemy import func  # noqa: E402
 
-from app.core.config import get_settings
-from app.core.database import Base, SessionLocal, check_database_connection, engine
-from app.core.exceptions import register_exception_handlers
-from app.core.logging import request_id_ctx, setup_logging
-from app.core.metrics import (
+from app.core.config import get_settings  # noqa: E402
+from app.core.database import Base, SessionLocal, check_database_connection, engine  # noqa: E402
+from app.core.exceptions import register_exception_handlers  # noqa: E402
+from app.core.logging import request_id_ctx, setup_logging  # noqa: E402
+from app.core.metrics import (  # noqa: E402
     APP_INFO,
     DB_UP,
     DOMAIN_ATTENDANCE_RECORDS_TOTAL,
@@ -38,9 +36,9 @@ from app.core.metrics import (
     HTTP_REQUEST_DURATION_SECONDS,
     HTTP_REQUESTS_TOTAL,
 )
-from app.models import Attendance, Course, Student, Teacher
-from app.routers import attendance, auth, courses, dashboard, marks, students, teachers
-from app.services.seed import seed_initial_data
+from app.models import Attendance, Course, Student, Teacher  # noqa: E402
+from app.routers import attendance, auth, courses, dashboard, marks, students, teachers  # noqa: E402
+from app.services.seed import seed_initial_data  # noqa: E402
 
 settings = get_settings()
 setup_logging(level=settings.LOG_LEVEL, log_format=settings.LOG_FORMAT)
@@ -54,6 +52,8 @@ STATIC_DIR = _REPO_FRONTEND if _REPO_FRONTEND.exists() else _LOCAL_FRONTEND
 
 def _refresh_domain_metrics() -> None:
     """Update business gauge metrics for Prometheus scraping."""
+    if SessionLocal is None:
+        return
     try:
         with SessionLocal() as db:
             DOMAIN_STUDENTS_TOTAL.set(db.query(func.count(Student.id)).scalar() or 0)
@@ -68,17 +68,30 @@ def _refresh_domain_metrics() -> None:
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    """Initialize schema (when needed), seed demo data, and publish app metadata."""
+    """Initialize schema (when reachable), seed demo data, and publish app metadata."""
     logger.info("Starting %s v%s (%s)", settings.APP_NAME, settings.APP_VERSION, settings.APP_ENV)
     APP_INFO.info({"version": settings.APP_VERSION, "env": settings.APP_ENV})
 
-    # Ensure tables exist if running outside Alembic bootstrap (e.g., quick local launch)
-    Base.metadata.create_all(bind=engine)
+    if settings.secret_key_missing_in_prod:
+        logger.critical(
+            "SECRET_KEY environment variable is not set in production/Vercel! "
+            "Authentication endpoints will return 503 until configured."
+        )
 
-    with SessionLocal() as db:
-        seed_initial_data(db)
+    if engine is not None and SessionLocal is not None:
+        try:
+            Base.metadata.create_all(bind=engine)
+            with SessionLocal() as db:
+                seed_initial_data(db)
+            _refresh_domain_metrics()
+        except Exception as exc:
+            logger.error(
+                "Database initialization failed during startup (app remains alive for /health): %s",
+                exc,
+            )
+    else:
+        logger.warning("Skipping DB initialization because DATABASE_URL is not configured.")
 
-    _refresh_domain_metrics()
     yield
     logger.info("Shutting down %s", settings.APP_NAME)
 
@@ -186,19 +199,29 @@ def health_check():
 
 @app.get("/ready", tags=["SRE / Observability"])
 def readiness_check():
-    """Readiness probe: verifies the application and database connection are ready."""
+    """Readiness probe: verifies database connectivity and required security settings."""
     db_ok = check_database_connection()
     DB_UP.set(1 if db_ok else 0)
+    sec_ok = not settings.secret_key_missing_in_prod
+
+    db_status = (
+        "not_configured"
+        if not settings.is_database_configured
+        else ("connected" if db_ok else "unreachable")
+    )
+    sec_status = "ok" if sec_ok else "secret_key_not_configured"
+    is_ready = db_ok and sec_ok
 
     payload = {
-        "status": "ready" if db_ok else "not_ready",
+        "status": "ready" if is_ready else "not_ready",
         "checks": {
-            "database": "connected" if db_ok else "unreachable",
+            "database": db_status,
+            "security": sec_status,
         },
         "timestamp": datetime.now(timezone.utc).isoformat(),
     }
 
-    if not db_ok:
+    if not is_ready:
         return JSONResponse(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             content=payload,

@@ -1,8 +1,35 @@
-"""Tests for Database readiness, Health/Metrics probes, and API Error Handling."""
+"""Tests for Database readiness, Health/Metrics probes, Vercel config, and API Error Handling."""
 
+import importlib
 from fastapi.testclient import TestClient
 
+from app.core.config import Settings
 from app.core.database import check_database_connection, settings
+
+
+def test_vercel_entrypoint_import_and_config_normalization():
+    """Verify Vercel's backend.app.main:app entrypoint imports cleanly from repo root."""
+    mod = importlib.import_module("backend.app.main")
+    assert hasattr(mod, "app")
+
+    # Verify PostgreSQL scheme normalization for managed providers (Neon/Supabase/Render)
+    s1 = Settings(DATABASE_URL="postgres://user:pass@host:5432/db", _env_file=None)
+    assert s1.DATABASE_URL == "postgresql+psycopg://user:pass@host:5432/db"
+
+    s2 = Settings(DATABASE_URL="postgresql://user:pass@host:5432/db", _env_file=None)
+    assert s2.DATABASE_URL == "postgresql+psycopg://user:pass@host:5432/db"
+
+
+def test_vercel_missing_db_does_not_crash_startup(monkeypatch):
+    """On Vercel without DATABASE_URL, Settings marks DB unconfigured instead of using read-only SQLite."""
+    monkeypatch.setenv("VERCEL", "1")
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.delenv("SECRET_KEY", raising=False)
+    s = Settings(_env_file=None)
+    assert s.is_vercel is True
+    assert s.is_database_configured is False
+    assert s.DATABASE_URL is None
+    assert s.secret_key_missing_in_prod is True
 
 
 def test_database_connection_and_health_probes(client: TestClient):
