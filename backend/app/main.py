@@ -1,5 +1,14 @@
 """FastAPI application entrypoint with observability, SRE probes, and static UI."""
 
+import sys
+from pathlib import Path
+
+# Add backend directory to Python import path
+BACKEND_DIR = Path(__file__).resolve().parent.parent
+
+if str(BACKEND_DIR) not in sys.path:
+    sys.path.insert(0, str(BACKEND_DIR))
+
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 import logging
