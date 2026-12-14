@@ -1,0 +1,47 @@
+groups:
+  - name: edupulse_sre_alerts
+    rules:
+      - alert: EduPulseAppDown
+        expr: up{job="edupulse-sms-api"} == 0
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: "EduPulse FastAPI service is down"
+          description: "Prometheus cannot scrape /metrics from app:8000 for 30s."
+
+      - alert: EduPulseDatabaseDown
+        expr: sms_database_up == 0
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: "Database readiness failure"
+          description: "sms_database_up is 0. Readiness probe /ready is failing."
+
+      - alert: EduPulseHigh5xxErrorRate
+        expr: |
+          (
+            sum(rate(sms_http_requests_total{status_code=~"5.."}[5m]))
+            /
+            clamp_min(sum(rate(sms_http_requests_total[5m])), 0.001)
+          ) > 0.05
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High HTTP 5xx error rate (> 5%)"
+          description: "More than 5% of requests are returning 5xx responses over the last 5m."
+
+      - alert: EduPulseHighLatencyP95
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum(rate(sms_http_request_duration_seconds_bucket[5m])) by (le)
+          ) > 0.5
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High P95 API latency (> 500ms)"
+          description: "95th percentile request latency has exceeded 0.5s for 3 minutes."

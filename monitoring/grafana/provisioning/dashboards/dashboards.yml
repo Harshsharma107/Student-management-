@@ -1,0 +1,11 @@
+apiVersion: 1
+
+providers:
+  - name: EduPulse SRE Dashboards
+    orgId: 1
+    folder: EduPulse SRE Lab
+    type: file
+    disableDeletion: false
+    editable: true
+    options:
+      path: /var/lib/grafana/dashboards

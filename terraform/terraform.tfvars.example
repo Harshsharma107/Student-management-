@@ -1,0 +1,5 @@
+aws_region    = "us-east-1"
+project_name  = "edupulse-sre-lab"
+instance_type = "t3.small"
+ssh_cidr      = "0.0.0.0/0" # Restrict to your IP e.g. 1.2.3.4/32
+key_pair_name = ""

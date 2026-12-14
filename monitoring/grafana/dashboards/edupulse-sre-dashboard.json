@@ -1,0 +1,100 @@
+{
+  "annotations": { "list": [] },
+  "editable": true,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 0,
+  "id": null,
+  "links": [],
+  "panels": [
+    {
+      "datasource": { "type": "prometheus", "uid": "Prometheus" },
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            { "options": { "0": { "color": "red", "text": "DOWN" }, "1": { "color": "green", "text": "UP" } }, "type": "value" }
+          ]
+        }
+      },
+      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 0 },
+      "id": 1,
+      "targets": [{ "expr": "sms_database_up", "refId": "A" }],
+      "title": "PostgreSQL Readiness",
+      "type": "stat"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "Prometheus" },
+      "gridPos": { "h": 4, "w": 6, "x": 6, "y": 0 },
+      "id": 2,
+      "targets": [{ "expr": "sum(rate(sms_http_requests_total[5m]))", "refId": "A" }],
+      "title": "Request Rate (req/s)",
+      "type": "stat"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "Prometheus" },
+      "fieldConfig": { "defaults": { "unit": "percentunit" } },
+      "gridPos": { "h": 4, "w": 6, "x": 12, "y": 0 },
+      "id": 3,
+      "targets": [{ "expr": "sum(rate(sms_http_requests_total{status_code=~\"5..\"}[5m])) / clamp_min(sum(rate(sms_http_requests_total[5m])), 0.001)", "refId": "A" }],
+      "title": "5xx Error Rate (%)",
+      "type": "stat"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "Prometheus" },
+      "gridPos": { "h": 4, "w": 6, "x": 18, "y": 0 },
+      "id": 4,
+      "targets": [{ "expr": "sms_http_inflight_requests", "refId": "A" }],
+      "title": "In-Flight Requests (Saturation)",
+      "type": "stat"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "Prometheus" },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 4 },
+      "id": 5,
+      "targets": [
+        { "expr": "sum by (status_code) (rate(sms_http_requests_total[1m]))", "legendFormat": "HTTP {{status_code}}", "refId": "A" }
+      ],
+      "title": "Request Rate & HTTP Errors by Status Code",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "Prometheus" },
+      "fieldConfig": { "defaults": { "unit": "s" } },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 4 },
+      "id": 6,
+      "targets": [
+        { "expr": "histogram_quantile(0.95, sum(rate(sms_http_request_duration_seconds_bucket[5m])) by (le))", "legendFormat": "p95 Response Time", "refId": "A" },
+        { "expr": "histogram_quantile(0.50, sum(rate(sms_http_request_duration_seconds_bucket[5m])) by (le))", "legendFormat": "p50 Response Time", "refId": "B" }
+      ],
+      "title": "API Response Time (p50 & p95)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "Prometheus" },
+      "fieldConfig": { "defaults": { "unit": "percentunit" } },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 12 },
+      "id": 7,
+      "targets": [
+        { "expr": "rate(process_cpu_seconds_total{job=\"edupulse-sms-api\"}[1m])", "legendFormat": "CPU Usage (cores)", "refId": "A" }
+      ],
+      "title": "System Resource Usage — Process CPU",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "Prometheus" },
+      "fieldConfig": { "defaults": { "unit": "bytes" } },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 12 },
+      "id": 8,
+      "targets": [
+        { "expr": "process_resident_memory_bytes{job=\"edupulse-sms-api\"}", "legendFormat": "Resident Memory (RSS)", "refId": "A" }
+      ],
+      "title": "System Resource Usage — Process Memory (RSS)",
+      "type": "timeseries"
+    }
+  ],
+  "refresh": "10s",
+  "schemaVersion": 39,
+  "tags": ["sre", "fastapi", "edupulse"],
+  "time": { "from": "now-30m", "to": "now" },
+  "title": "EduPulse SRE Golden Signals",
+  "uid": "edupulse-sre-golden"
+}
