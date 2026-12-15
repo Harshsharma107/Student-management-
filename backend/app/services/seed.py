@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.core.security import hash_password
 from app.models import Attendance, Course, Mark, Student, Teacher, User
+from app.services.admin_init import ensure_initial_admin
 
 logger = logging.getLogger(__name__)
 settings = get_settings()
@@ -29,25 +30,7 @@ def calculate_grade(percentage: float) -> str:
 
 def seed_initial_data(db: Session) -> None:
     """Populate initial admin account and sample academic data if DB is empty."""
-    # Create default admin user when DEFAULT_ADMIN_PASSWORD is provided via env
-    admin = db.query(User).filter(User.username == settings.DEFAULT_ADMIN_USERNAME).first()
-    if admin is None:
-        if settings.DEFAULT_ADMIN_PASSWORD:
-            admin = User(
-                username=settings.DEFAULT_ADMIN_USERNAME,
-                email=settings.DEFAULT_ADMIN_EMAIL,
-                full_name="System Administrator",
-                hashed_password=hash_password(settings.DEFAULT_ADMIN_PASSWORD),
-                role="admin",
-                is_active=True,
-            )
-            db.add(admin)
-            db.flush()
-            logger.info("Created default admin user '%s'", settings.DEFAULT_ADMIN_USERNAME)
-        else:
-            logger.warning(
-                "DEFAULT_ADMIN_PASSWORD is not set; skipping automatic admin user creation."
-            )
+    admin, _ = ensure_initial_admin(db, app_settings=settings)
 
     if not settings.SEED_DEMO_DATA:
         db.commit()

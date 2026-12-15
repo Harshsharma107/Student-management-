@@ -15,9 +15,9 @@ Vercel executes Python FastAPI applications as **ephemeral serverless functions*
      - `APP_ENV=production`
      - `SECRET_KEY=<32+ random chars>`
      - `DATABASE_URL=postgresql+psycopg://<user>:<password>@<host>/<db>?sslmode=require` (standard `postgres://` or `postgresql://` URLs are automatically normalized to `postgresql+psycopg://`)
-     - `DEFAULT_ADMIN_USERNAME=admin`
-     - `DEFAULT_ADMIN_EMAIL=admin@edupulse.edu`
-     - `DEFAULT_ADMIN_PASSWORD=<strong-password>`
+     - `ADMIN_USERNAME=admin`
+     - `ADMIN_EMAIL=admin@edupulse.edu`
+     - `ADMIN_PASSWORD=<strong-password>` (legacy `DEFAULT_ADMIN_*` names are also supported)
      - `SEED_DEMO_DATA=true` (optional for initial demo seeding)
 
 2. **Full Production + SRE Practice Architecture (Recommended for Real SRE):**
@@ -32,10 +32,14 @@ Vercel executes Python FastAPI applications as **ephemeral serverless functions*
 
 1. Create a PostgreSQL database in Neon (or Supabase / RDS).
 2. Copy the connection string (`postgresql://user:pass@ep-xxx.neon.tech/neondb?sslmode=require`).
-3. Run Alembic migrations from your local machine against the remote database:
+3. Run Alembic migrations and initialize the admin account from your local machine against the remote database:
    ```powershell
    $env:DATABASE_URL="postgresql+psycopg://user:pass@ep-xxx.neon.tech/neondb?sslmode=require"
+   $env:ADMIN_USERNAME="admin"
+   $env:ADMIN_EMAIL="admin@edupulse.edu"
+   $env:ADMIN_PASSWORD="REPLACE_WITH_STRONG_PASSWORD"
    .\.venv\Scripts\alembic.exe -c backend\alembic.ini upgrade head
+   .\.venv\Scripts\python.exe scripts\init_admin.py
    ```
 4. Add `DATABASE_URL` and `SECRET_KEY` in **Vercel Project Settings -> Environment Variables** and redeploy.
 5. Verify readiness at `https://<your-vercel-domain>/ready` (`{"status": "ready", "checks": {"database": "connected", "security": "ok"}}`).

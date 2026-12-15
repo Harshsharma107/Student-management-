@@ -36,14 +36,32 @@ class Settings(BaseSettings):
     DB_POOL_SIZE: int = 10
     DB_MAX_OVERFLOW: int = 20
 
-    # Seed defaults (passwords must come from environment variables, never hardcoded)
+    # Initial admin / seed defaults (passwords must come from environment variables, never hardcoded)
     SEED_DEMO_DATA: bool = True
+    ADMIN_USERNAME: Optional[str] = None
+    ADMIN_EMAIL: Optional[str] = None
+    ADMIN_PASSWORD: Optional[str] = None
     DEFAULT_ADMIN_USERNAME: str = "admin"
     DEFAULT_ADMIN_EMAIL: str = "admin@edupulse.edu"
     DEFAULT_ADMIN_PASSWORD: Optional[str] = None
     DEFAULT_STAFF_USERNAME: str = "registrar"
     DEFAULT_STAFF_EMAIL: str = "registrar@edupulse.edu"
     DEFAULT_STAFF_PASSWORD: Optional[str] = None
+
+    @property
+    def effective_admin_username(self) -> str:
+        """Return ADMIN_USERNAME if set, otherwise DEFAULT_ADMIN_USERNAME."""
+        return (self.ADMIN_USERNAME or self.DEFAULT_ADMIN_USERNAME).strip()
+
+    @property
+    def effective_admin_email(self) -> str:
+        """Return ADMIN_EMAIL if set, otherwise DEFAULT_ADMIN_EMAIL."""
+        return (self.ADMIN_EMAIL or self.DEFAULT_ADMIN_EMAIL).strip()
+
+    @property
+    def effective_admin_password(self) -> Optional[str]:
+        """Return ADMIN_PASSWORD if set, otherwise DEFAULT_ADMIN_PASSWORD."""
+        return self.ADMIN_PASSWORD or self.DEFAULT_ADMIN_PASSWORD
 
     # CORS
     ALLOWED_ORIGINS: str = "http://localhost:8000,http://127.0.0.1:8000,http://localhost"

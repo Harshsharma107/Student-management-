@@ -3,6 +3,7 @@
 import logging
 from typing import List
 from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -25,6 +26,7 @@ from app.schemas.auth import (
     UserUpdate,
 )
 from app.schemas.common import MessageResponse
+from app.services.admin_init import ensure_initial_admin
 
 logger = logging.getLogger(__name__)
 settings = get_settings()
@@ -34,8 +36,38 @@ router = APIRouter(prefix="/auth", tags=["Authentication"])
 @router.post("/login", response_model=TokenResponse)
 def login(payload: LoginRequest, db: Session = Depends(get_db)):
     """Authenticate user credentials and return a signed JWT access token."""
-    user = db.query(User).filter(User.username == payload.username).first()
-    if user is None or not verify_password(payload.password, user.hashed_password):
+    # Serverless-safe idempotent bootstrap: if DB has zero admins and env password is set, create once
+    if (
+        settings.effective_admin_password
+        and db.query(User.id).filter(User.role == "admin").first() is None
+    ):
+        ensure_initial_admin(db, app_settings=settings)
+
+    identifier = payload.username.strip().lower()
+    user = (
+        db.query(User)
+        .filter(
+            (func.lower(User.username) == identifier)
+            | (func.lower(User.email) == identifier)
+        )
+        .first()
+    )
+    if user is None:
+        if db.query(User.id).filter(User.role == "admin").first() is None:
+            logger.warning(
+                "Login failed for '%s': no admin user exists in database. "
+                "Set ADMIN_USERNAME/ADMIN_PASSWORD and run scripts/init_admin.py.",
+                payload.username,
+            )
+        else:
+            logger.warning("Failed login attempt for username='%s'", payload.username)
+        AUTH_LOGIN_ATTEMPTS_TOTAL.labels(outcome="failure").inc()
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid username or password.",
+        )
+
+    if not verify_password(payload.password, user.hashed_password):
         AUTH_LOGIN_ATTEMPTS_TOTAL.labels(outcome="failure").inc()
         logger.warning("Failed login attempt for username='%s'", payload.username)
         raise HTTPException(
